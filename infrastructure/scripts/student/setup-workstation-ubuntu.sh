@@ -1,16 +1,31 @@
 #!/usr/bin/env bash
-# Prepare an Ubuntu 24.04 workstation for the Zero-Day course.
+# Prepare an Ubuntu workstation for the Zero-Day course.
 set -uo pipefail
 
 if [[ "$(uname -s)" != Linux || ! -r /etc/os-release ]]; then
-    printf '%s\n' 'Ubuntu 24.04 터미널에서 실행하세요.' >&2
+    printf '%s\n' 'Ubuntu 터미널에서 실행하세요.' >&2
     exit 1
 fi
 source /etc/os-release
-if [[ "${ID:-}" != ubuntu || "${VERSION_ID:-}" != 24.04 ]]; then
-    printf '%s\n' 'Ubuntu 24.04가 필요합니다. Windows에서는 WSL2의 Ubuntu 24.04를 사용하세요.' >&2
-    exit 1
-fi
+kernel_release=$(uname -r)
+case "${kernel_release,,}" in
+    *microsoft-standard*|*wsl2*)
+        printf '[WSL2] %s\n' "${PRETTY_NAME:-Linux}"
+        # Keep Windows executables from satisfying Linux dependency checks.
+        export PATH="$HOME/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        ;;
+    *microsoft*)
+        printf '%s\n' 'WSL1이 감지되었습니다. WSL2에서 실행하세요.' >&2
+        exit 1
+        ;;
+esac
+case "${ID:-}:${VERSION_ID:-}" in
+    ubuntu:24.04|ubuntu:26.04) ;;
+    *)
+        printf '현재 환경은 %s입니다. Ubuntu 24.04 또는 26.04에서 실행하세요.\n' "${PRETTY_NAME:-Linux}" >&2
+        exit 1
+        ;;
+esac
 if (( EUID == 0 )); then
     printf '%s\n' '일반 사용자로 실행하세요. 시스템 패키지 설치 단계에서 sudo를 사용합니다.' >&2
     exit 1
