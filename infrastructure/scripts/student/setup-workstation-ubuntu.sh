@@ -12,7 +12,7 @@ case "${kernel_release,,}" in
     *microsoft-standard*|*wsl2*)
         printf '[WSL2] %s\n' "${PRETTY_NAME:-Linux}"
         # Keep Windows executables from satisfying Linux dependency checks.
-        export PATH="$HOME/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         ;;
     *microsoft*)
         printf '%s\n' 'WSL1이 감지되었습니다. WSL2에서 실행하세요.' >&2
@@ -99,7 +99,6 @@ setup_terraform() {
 
 setup_codex() {
     local bin_dir="${CODEX_INSTALL_DIR:-$HOME/.local/bin}"
-    export PATH="$bin_dir:$PATH"
     if [[ ! -x "$bin_dir/codex" ]]; then
         curl -fsSL https://chatgpt.com/codex/install.sh | sh || return 1
     fi
@@ -133,6 +132,4 @@ if (( ${#failed_steps[@]} > 0 )); then
     printf ' - %s\n' "${failed_steps[@]}" >&2
     exit 1
 fi
-printf '%s\n' '설치가 완료되었습니다. 현재 터미널에서 다음 명령을 실행하세요.'
-printf 'export PATH=%q:"$PATH"\n' "${CODEX_INSTALL_DIR:-$HOME/.local/bin}"
-printf '%s\n' 'codex --version' 'gcloud --version'
+printf '%s\n' '설치가 완료되었습니다.'
