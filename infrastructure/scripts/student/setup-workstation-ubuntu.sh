@@ -30,7 +30,6 @@ if (( EUID == 0 )); then
     printf '%s\n' '일반 사용자로 실행하세요. 시스템 패키지 설치 단계에서 sudo를 사용합니다.' >&2
     exit 1
 fi
-sudo -v || exit 1
 
 apt_options=(-o Acquire::Retries=2 -o Acquire::https::Timeout=30 -o DPkg::Lock::Timeout=60)
 apt_update() {
@@ -105,31 +104,65 @@ setup_codex() {
     "$bin_dir/codex" --version
 }
 
-run_step() {
-    local label="$1"
-    shift
-    printf '\n[%s]\n' "$label"
-    if "$@"; then
-        printf '[완료] %s\n' "$label"
+steps=('기본 패키지' 'Docker 및 Compose v2' 'Google Cloud CLI' 'Terraform 및 프로바이더 캐시' 'Codex CLI')
+results=()
+failed=0
+
+show_version() {
+    local output
+    if output=$("$@" 2>/dev/null); then
+        printf '  %s\n' "${output%%$'\n'*}"
     else
-        printf '[실패] %s\n' "$label" >&2
-        failed_steps+=("$label")
+        printf '  %s 버전 확인 불가\n' "${1##*/}"
     fi
 }
 
+report() {
+    local status=$? i
+    printf '\n=== 설치 결과 | %s ===\n' "${PRETTY_NAME:-Ubuntu}"
+    for i in "${!steps[@]}"; do
+        printf '[%s] %s\n' "${results[i]:-미실행}" "${steps[i]}"
+        [[ ${results[i]:-} == 완료 ]] || continue
+        case "$i" in
+            1) show_version docker --version
+               show_version docker compose version ;;
+            2) show_version gcloud --version ;;
+            3) show_version terraform version ;;
+            4) show_version "${CODEX_INSTALL_DIR:-$HOME/.local/bin}/codex" --version ;;
+        esac
+    done
+    printf '완료 %d개 | 실패 %d개 | 미실행 %d개\n' \
+        "$((${#results[@]} - failed))" "$failed" "$((${#steps[@]} - ${#results[@]}))"
+    if (( status == 0 )); then
+        printf '%s\n' '설치가 완료되었습니다.'
+    else
+        printf '%s\n' '설치가 완료되지 않았습니다. 위 단계별 오류를 확인하세요.' >&2
+    fi
+}
+
+run_step() {
+    local label="${steps[${#results[@]}]}"
+    printf '\n[%s]\n' "$label"
+    if "$@"; then
+        results+=(완료)
+    else
+        results+=(실패)
+        ((failed += 1))
+        printf '[실패] %s\n' "$label" >&2
+        return 1
+    fi
+}
+
+setup_base() {
+    apt_update && apt_install ca-certificates curl git gnupg jq unzip
+}
+
+trap report EXIT
+sudo -v || exit 1
 architecture=$(dpkg --print-architecture) || exit 1
-failed_steps=()
-printf '%s\n' '[기본 패키지]'
-apt_update && apt_install ca-certificates curl git gnupg jq unzip || exit 1
-
-run_step 'Docker 및 Compose v2' setup_docker
-run_step 'Google Cloud CLI' setup_gcloud
-run_step 'Terraform 및 프로바이더 캐시' setup_terraform
-run_step 'Codex CLI' setup_codex
-
-if (( ${#failed_steps[@]} > 0 )); then
-    printf '\n실패한 단계\n' >&2
-    printf ' - %s\n' "${failed_steps[@]}" >&2
-    exit 1
-fi
-printf '%s\n' '설치가 완료되었습니다.'
+run_step setup_base || exit 1
+run_step setup_docker
+run_step setup_gcloud
+run_step setup_terraform
+run_step setup_codex
+(( failed == 0 ))
