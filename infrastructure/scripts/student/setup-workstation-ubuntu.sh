@@ -12,7 +12,7 @@ case "${kernel_release,,}" in
     *microsoft-standard*|*wsl2*)
         printf '[WSL2] %s\n' "${PRETTY_NAME:-Linux}"
         # Keep Windows executables from satisfying Linux dependency checks.
-        export PATH="$HOME/.npm-global/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
         ;;
     *microsoft*)
         printf '%s\n' 'WSL1이 감지되었습니다. WSL2에서 실행하세요.' >&2
@@ -97,28 +97,12 @@ setup_terraform() {
     fi
 }
 
-setup_node_and_codex() {
-    if ! node --version || ! npm --version; then
-        add_apt_source zeroday-nodejs https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key \
-            https://deb.nodesource.com/node_22.x nodistro &&
-            apt_update && apt_install nodejs || return 1
-        node --version && npm --version || return 1
+setup_codex() {
+    local bin_dir="${CODEX_INSTALL_DIR:-$HOME/.local/bin}"
+    if [[ ! -x "$bin_dir/codex" ]]; then
+        curl -fsSL https://chatgpt.com/codex/install.sh | sh || return 1
     fi
-
-    local npm_prefix="$HOME/.npm-global"
-    local path_line='export PATH="$HOME/.npm-global/bin:$PATH"'
-    local profile
-    for profile in "$HOME/.bashrc" "$HOME/.profile"; do
-        if ! grep -Fxq "$path_line" "$profile" 2>/dev/null; then
-            printf '\n%s\n' "$path_line" >> "$profile" || return 1
-        fi
-    done
-    export PATH="$npm_prefix/bin:$PATH"
-
-    if [[ ! -x "$npm_prefix/bin/codex" ]]; then
-        npm install --global --prefix "$npm_prefix" --engine-strict @openai/codex || return 1
-    fi
-    "$npm_prefix/bin/codex" --version
+    "$bin_dir/codex" --version
 }
 
 run_step() {
@@ -141,11 +125,11 @@ apt_update && apt_install ca-certificates curl git gnupg jq unzip || exit 1
 run_step 'Docker 및 Compose v2' setup_docker
 run_step 'Google Cloud CLI' setup_gcloud
 run_step 'Terraform 및 프로바이더 캐시' setup_terraform
-run_step 'Node.js, npm 및 Codex CLI' setup_node_and_codex
+run_step 'Codex CLI' setup_codex
 
 if (( ${#failed_steps[@]} > 0 )); then
     printf '\n실패한 단계\n' >&2
     printf ' - %s\n' "${failed_steps[@]}" >&2
     exit 1
 fi
-printf '\n설치가 완료되었습니다. 새 터미널에서 gcloud --version과 codex --version을 확인하세요.\n'
+printf '%s\n' '설치가 완료되었습니다.'
